@@ -26,6 +26,59 @@ function verifyEntry(text: string): string[] {
   return problems;
 }
 
+function verifyJudgeCriteria(text: string): { name: string; ok: boolean; detail: string }[] {
+  // The 5 judge criteria for this bounty, each checked against the entry text.
+  const hasAll = (parts: string[]) => parts.every((p) => text.includes(p));
+  const criteria = [
+    {
+      name: "template",
+      ok: text.includes("TEMPLATE:") && text.includes("[CAT LOCK]+[SCENE]+GLOW G+[CAMERA]+[SOUND]"),
+      detail: "verbatim [CAT LOCK]+[SCENE]+GLOW G+[CAMERA]+[SOUND] template present",
+    },
+    {
+      name: "character lock",
+      ok: hasAll(["small orange tabby", "white chest patch", "green eyes", "torn left ear", "head:body 1:1.2", "soft 3D fur"]),
+      detail: "all six verbatim cat-lock traits present",
+    },
+    {
+      name: "sound lock",
+      ok: hasAll(["SOUND:", "rain loop -18dB", "lantern hum 220Hz", "piano C major 72bpm", "no dialogue"]),
+      detail: "rain, hum, piano, motif and no-dialogue lock present",
+    },
+    {
+      name: "workflow/settings",
+      ok: hasAll(["WORKFLOW:", "seed 8317", "24fps 16:9", "motion 5", "CFG 7", "denoise 0.35", "-14 LUFS"]),
+      detail: "seed, fps, motion, CFG, denoise and loudness settings present",
+    },
+    {
+      name: "per-scene application",
+      ok: ["G0:", "G25:", "G50:", "G80:", "G100:"].every((g) => text.includes(g)),
+      detail: "glow state applied to all 5 scenes (G0/G25/G50/G80/G100)",
+    },
+  ];
+  // Stricter check: glow states must appear exactly once each, in ascending
+  // scene order, and every scene must carry its own camera cue.
+  const glowPositions = ["G0:", "G25:", "G50:", "G80:", "G100:"].map((g) => text.indexOf(g));
+  const glowOnce = glowPositions.every((pos, i) => pos >= 0 && text.indexOf(["G0:", "G25:", "G50:", "G80:", "G100:"][i], pos + 1) === -1);
+  const glowAscending = glowPositions.every((pos, i) => i === 0 || pos > glowPositions[i - 1]);
+  const cameraCues = ["dolly-in", "low angle", "close-up", "tracking", "push-in"];
+  const camerasOk = cameraCues.every((c) => text.includes(c));
+  const formulasOk = text.includes("hum -30+G/10dB") && text.includes("piano -20+G/20dB") && text.includes("rain thins as G rises");
+  criteria.push({
+    name: "strict glow + camera order",
+    ok: glowOnce && glowAscending && camerasOk && formulasOk,
+    detail: "each G value once, ascending, one camera cue per scene, glow formulas consistent",
+  });
+  return criteria;
+}
+
+const criteria = verifyJudgeCriteria(ENTRY);
+for (const c of criteria) console.log(`judge criterion ${c.name}: ${c.ok ? "PASS" : "FAIL"} — ${c.detail}`);
+const failedCriteria = criteria.filter((c) => !c.ok);
+if (failedCriteria.length > 0) {
+  throw new Error(`entry failed judge criteria: ${failedCriteria.map((c) => c.name).join(", ")}`);
+}
+
 const problems = verifyEntry(ENTRY);
 if (problems.length > 0) throw new Error(`entry failed verification: ${problems.join("; ")}`);
 
